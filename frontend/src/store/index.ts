@@ -5,6 +5,7 @@ interface GridState {
   programs: Map<string, Program>;
   events: GridEvent[];
   selectedProgramId: string | null;
+  selectedProgram: Program | null;
   systemStatus: 'running' | 'paused' | 'stopped';
   stats: {
     totalPrograms: number;
@@ -28,6 +29,10 @@ export const useGridStore = create<GridState>((set, get) => ({
   programs: new Map(),
   events: [],
   selectedProgramId: null,
+  get selectedProgram() {
+    const { programs, selectedProgramId } = get();
+    return selectedProgramId ? programs.get(selectedProgramId) || null : null;
+  },
   systemStatus: 'stopped',
   stats: {
     totalPrograms: 0,

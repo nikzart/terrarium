@@ -70,6 +70,11 @@ function App() {
           // Request full state to get updated program
           wsService.requestState();
           break;
+        case 'program:message-sent':
+        case 'program:message-received':
+          // Refresh state to get updated mailboxes
+          wsService.requestState();
+          break;
         case 'system:stats-update':
           // Update stats in real-time
           setStats(event.stats);
@@ -77,12 +82,12 @@ function App() {
       }
     });
 
-    // Periodic state sync every 10 seconds
+    // Periodic state sync every 3 seconds
     const syncInterval = setInterval(() => {
       if (wsService.isConnected()) {
         wsService.requestState();
       }
-    }, 10000);
+    }, 3000);
 
     // Cleanup
     return () => {

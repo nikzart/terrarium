@@ -93,15 +93,18 @@ export class SandboxManager {
     }
 
     // Autonomous message sending based on behavior
-    if (environment.nearbyPrograms.length > 0 && Math.random() < 0.1) {
-      // 10% chance to initiate communication
+    if (environment.nearbyPrograms.length > 0 && Math.random() < 0.25) {
+      // 25% chance to initiate communication (increased from 10%)
       const target = environment.nearbyPrograms[0];
 
       if (behavior.cooperation > 0.6 && energy > 40) {
+        console.log(`${program.name} sending alliance request to ${target.id.slice(0, 8)}`);
         return { action: 'send_alliance_request', target };
       } else if (behavior.aggression > 0.6 && energy > 60) {
+        console.log(`${program.name} sending challenge to ${target.id.slice(0, 8)}`);
         return { action: 'send_challenge', target };
       } else if (behavior.exploration > 0.6) {
+        console.log(`${program.name} sharing discovery with ${target.id.slice(0, 8)}`);
         return { action: 'share_discovery', target };
       }
     }
@@ -127,8 +130,8 @@ export class SandboxManager {
       };
     }
 
-    // High exploration: Move to new areas
-    if (behavior.exploration > 0.6) {
+    // High exploration: Move to new areas (lowered threshold from 0.6 to 0.4)
+    if (behavior.exploration > 0.4) {
       return { action: 'explore' };
     }
 
