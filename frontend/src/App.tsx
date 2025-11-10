@@ -4,8 +4,10 @@ import { ControlPanel } from './components/UI/ControlPanel';
 import { StatsDisplay } from './components/UI/StatsDisplay';
 import { ProgramDetails } from './components/UI/ProgramDetails';
 import { EventLog } from './components/UI/EventLog';
+import { MessagePanel } from './components/UI/MessagePanel';
 import { wsService } from './services/websocket';
 import { useGridStore } from './store';
+import { messagesApi } from './services/api';
 import './styles/globals.css';
 
 function App() {
@@ -15,6 +17,17 @@ function App() {
   const addEvent = useGridStore((state) => state.addEvent);
   const setSystemStatus = useGridStore((state) => state.setSystemStatus);
   const setStats = useGridStore((state) => state.setStats);
+  const selectedProgram = useGridStore((state) => state.selectedProgram);
+
+  const handleSendMessage = async (toId: string, content: string) => {
+    try {
+      await messagesApi.sendUserMessage(toId, content);
+      // Refresh the program to get updated mailbox
+      wsService.requestState();
+    } catch (error) {
+      console.error('Failed to send message:', error);
+    }
+  };
 
   useEffect(() => {
     // Connect to WebSocket
@@ -106,6 +119,14 @@ function App() {
       <StatsDisplay />
       <ProgramDetails />
       <EventLog />
+
+      {/* Message Panel - positioned on the right side */}
+      <div className="absolute right-4 top-24 bottom-20 w-96 z-20">
+        <MessagePanel
+          selectedProgram={selectedProgram}
+          onSendMessage={handleSendMessage}
+        />
+      </div>
 
       {/* Footer */}
       <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-xs text-tron-cyan/50 z-10">

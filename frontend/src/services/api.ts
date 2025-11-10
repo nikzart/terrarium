@@ -31,4 +31,19 @@ export const controlApi = {
   updateConfig: (data: GridConfigRequest) => api.post('/control/config', data),
 };
 
+export const messagesApi = {
+  getMessages: (programId: string) =>
+    api.get(`/programs/${programId}/messages`),
+  getUnread: (programId: string) =>
+    api.get(`/programs/${programId}/messages/unread`),
+  sendUserMessage: (toId: string, content: string) =>
+    api.post('/user/messages', { toId, content }),
+  sendProgramMessage: (fromId: string, toId: string, type: string, content: string, priority?: number) =>
+    api.post(`/programs/${fromId}/messages`, { toId, type, content, priority }),
+  markAsRead: (programId: string, messageId: string) =>
+    api.patch(`/programs/${programId}/messages/${messageId}/read`),
+  getStats: () =>
+    api.get('/messages/stats'),
+};
+
 export default api;
