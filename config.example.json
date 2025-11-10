@@ -1,0 +1,8 @@
+{
+  "azure_openai": {
+    "endpoint": "https://your-endpoint.cognitiveservices.azure.com/",
+    "deployment": "gpt-4.1-mini",
+    "api_version": "2024-12-01-preview",
+    "subscription_key": "your-azure-openai-subscription-key-here"
+  }
+}

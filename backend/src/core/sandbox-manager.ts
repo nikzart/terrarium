@@ -1,0 +1,269 @@
+import { Program } from '../programs/program.js';
+import { llmClient } from './llm-client.js';
+
+export interface ExecutionResult {
+  programId: string;
+  action: string;
+  result: string;
+  energyCost: number;
+  fitnessChange: number;
+  memoryAdded: boolean;
+}
+
+export interface EnvironmentState {
+  nearbyPrograms: Array<{ id: string; distance: number; behavior: any }>;
+  resources: Array<{ type: string; amount: number; distance: number }>;
+  gridConditions: {
+    temperature: number; // 0-1
+    energy: number; // 0-1
+    hostility: number; // 0-1
+  };
+}
+
+export class SandboxManager {
+  private executionQueue: Program[] = [];
+
+  async executeProgram(
+    program: Program,
+    environment: EnvironmentState
+  ): Promise<ExecutionResult> {
+    try {
+      // Simulate program "thinking" and decision making
+      const decision = await this.simulateDecision(program, environment);
+
+      // Apply the decision
+      const result = this.applyDecision(program, decision, environment);
+
+      // Update program state
+      program.update(1); // 1 second of simulated time
+      program.lastActive = Date.now();
+
+      return result;
+    } catch (error) {
+      console.error(`Execution failed for program ${program.id}:`, error);
+
+      // Fallback idle behavior
+      return {
+        programId: program.id,
+        action: 'idle',
+        result: 'Program processing...',
+        energyCost: 0.5,
+        fitnessChange: 0,
+        memoryAdded: false,
+      };
+    }
+  }
+
+  private async simulateDecision(
+    program: Program,
+    environment: EnvironmentState
+  ): Promise<{ action: string; target?: any }> {
+    // Determine action based on program behavior and state
+    const { behavior, energy, goals } = program;
+
+    // Critical: Low energy
+    if (energy < 20) {
+      return { action: 'seek_energy' };
+    }
+
+    // High energy and aggression: Look for competition
+    if (energy > 70 && behavior.aggression > 0.6 && environment.nearbyPrograms.length > 0) {
+      return {
+        action: 'compete',
+        target: environment.nearbyPrograms[0],
+      };
+    }
+
+    // High cooperation: Seek allies
+    if (behavior.cooperation > 0.7 && environment.nearbyPrograms.length > 0) {
+      return {
+        action: 'cooperate',
+        target: environment.nearbyPrograms[0],
+      };
+    }
+
+    // High exploration: Move to new areas
+    if (behavior.exploration > 0.6) {
+      return { action: 'explore' };
+    }
+
+    // Can spawn offspring
+    if (energy > 60 && program.fitness > 40 && goals.some((g) => g.achieved)) {
+      return { action: 'spawn' };
+    }
+
+    // Default: Work on goals
+    const activeGoals = goals.filter((g) => !g.achieved);
+    if (activeGoals.length > 0) {
+      return {
+        action: 'work_goal',
+        target: activeGoals.sort((a, b) => b.priority - a.priority)[0],
+      };
+    }
+
+    // Fallback: Idle/observe
+    return { action: 'observe' };
+  }
+
+  private applyDecision(
+    program: Program,
+    decision: { action: string; target?: any },
+    environment: EnvironmentState
+  ): ExecutionResult {
+    let energyCost = 1;
+    let fitnessChange = 0;
+    let result = '';
+    let memoryAdded = false;
+
+    switch (decision.action) {
+      case 'seek_energy':
+        energyCost = 0.5;
+        const energyGained = 15 + Math.random() * 10;
+        program.energy = Math.min(100, program.energy + energyGained);
+        fitnessChange = 2;
+        result = `Found and absorbed ${energyGained.toFixed(1)} energy`;
+        break;
+
+      case 'compete':
+        energyCost = 8;
+        const competitionSuccess = Math.random() < program.behavior.aggression;
+        if (competitionSuccess) {
+          fitnessChange = 5;
+          program.energy += 10;
+          result = `Successfully competed with ${decision.target?.id.slice(0, 8)}`;
+        } else {
+          fitnessChange = -3;
+          result = `Lost competition with ${decision.target?.id.slice(0, 8)}`;
+        }
+        program.addMemory(
+          competitionSuccess ? 'success' : 'failure',
+          result,
+          0.7
+        );
+        memoryAdded = true;
+        break;
+
+      case 'cooperate':
+        energyCost = 3;
+        const cooperationBenefit = Math.random() * 5 + 2;
+        fitnessChange = cooperationBenefit;
+        program.energy += cooperationBenefit;
+        result = `Cooperated with ${decision.target?.id.slice(0, 8)}, gained ${cooperationBenefit.toFixed(1)} fitness`;
+        program.addMemory('success', result, 0.6);
+        memoryAdded = true;
+        break;
+
+      case 'explore':
+        energyCost = 5;
+        const discovery = Math.random() < 0.3;
+        if (discovery) {
+          fitnessChange = 8;
+          result = 'Discovered new area with resources';
+          program.addMemory('discovery', result, 0.9);
+          memoryAdded = true;
+        } else {
+          result = 'Explored new territory';
+        }
+        // Move to random location
+        program.position = {
+          x: program.position.x + (Math.random() - 0.5) * 20,
+          y: 0,
+          z: program.position.z + (Math.random() - 0.5) * 20,
+        };
+        break;
+
+      case 'spawn':
+        energyCost = 30;
+        fitnessChange = 10;
+        result = 'Spawned offspring';
+        program.addMemory('success', 'Successfully reproduced', 1.0);
+        memoryAdded = true;
+        break;
+
+      case 'work_goal':
+        energyCost = 4;
+        if (decision.target) {
+          const progressGained = Math.random() * 0.2 + 0.1;
+          const newProgress = decision.target.progress + progressGained;
+          const achieved = program.updateGoalProgress(decision.target.id, newProgress);
+
+          if (achieved) {
+            fitnessChange = 10;
+            result = `Achieved goal: ${decision.target.description}`;
+            memoryAdded = true; // Memory added in updateGoalProgress
+          } else {
+            fitnessChange = 1;
+            result = `Made progress on goal: ${decision.target.description} (${(newProgress * 100).toFixed(0)}%)`;
+          }
+        }
+        break;
+
+      case 'observe':
+      default:
+        energyCost = 0.5;
+        fitnessChange = 0.1;
+        result = 'Observed environment and gathered information';
+        break;
+    }
+
+    // Apply costs and changes
+    program.energy = Math.max(0, program.energy - energyCost);
+    program.fitness = Math.max(0, program.fitness + fitnessChange);
+
+    // Update success rate
+    program.successRate = (program.successRate * 0.9) + (fitnessChange > 0 ? 0.1 : 0);
+
+    return {
+      programId: program.id,
+      action: decision.action,
+      result,
+      energyCost,
+      fitnessChange,
+      memoryAdded,
+    };
+  }
+
+  buildEnvironmentState(program: Program, allPrograms: Program[]): EnvironmentState {
+    // Find nearby programs
+    const nearbyPrograms = allPrograms
+      .filter((p) => p.id !== program.id && p.status === 'active')
+      .map((p) => {
+        const dx = p.position.x - program.position.x;
+        const dz = p.position.z - program.position.z;
+        const distance = Math.sqrt(dx * dx + dz * dz);
+
+        return {
+          id: p.id,
+          distance,
+          behavior: p.behavior,
+        };
+      })
+      .filter((p) => p.distance < 30) // Within 30 units
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, 5); // Top 5 nearest
+
+    // Simulate resources (could be expanded with actual resource system)
+    const resources = [
+      {
+        type: 'energy',
+        amount: Math.random() * 20 + 10,
+        distance: Math.random() * 40,
+      },
+    ];
+
+    // Grid conditions (could be influenced by program density, time, etc.)
+    const gridConditions = {
+      temperature: Math.random() * 0.3 + 0.4, // 0.4-0.7
+      energy: Math.random() * 0.4 + 0.3, // 0.3-0.7
+      hostility: Math.random() * 0.3, // 0-0.3
+    };
+
+    return {
+      nearbyPrograms,
+      resources,
+      gridConditions,
+    };
+  }
+}
+
+export const sandboxManager = new SandboxManager();

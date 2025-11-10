@@ -1,0 +1,105 @@
+import { useEffect } from 'react';
+import { GridVisualization } from './components/Grid/GridVisualization';
+import { ControlPanel } from './components/UI/ControlPanel';
+import { StatsDisplay } from './components/UI/StatsDisplay';
+import { ProgramDetails } from './components/UI/ProgramDetails';
+import { EventLog } from './components/UI/EventLog';
+import { wsService } from './services/websocket';
+import { useGridStore } from './store';
+import './styles/globals.css';
+
+function App() {
+  const setPrograms = useGridStore((state) => state.setPrograms);
+  const updateProgram = useGridStore((state) => state.updateProgram);
+  const removeProgram = useGridStore((state) => state.removeProgram);
+  const addEvent = useGridStore((state) => state.addEvent);
+  const setSystemStatus = useGridStore((state) => state.setSystemStatus);
+  const setStats = useGridStore((state) => state.setStats);
+
+  useEffect(() => {
+    // Connect to WebSocket
+    const socket = wsService.connect();
+
+    // Handle initial state
+    const unsubInitial = wsService.onInitialState((data) => {
+      console.log('Initial state received:', data);
+      setPrograms(data.programs);
+      setSystemStatus(data.status as any);
+      if (data.stats) {
+        setStats(data.stats);
+      }
+    });
+
+    // Handle state updates
+    const unsubUpdates = wsService.onStateUpdate((data) => {
+      console.log('State update received:', data);
+      setPrograms(data.programs);
+      setSystemStatus(data.status as any);
+      if (data.stats) {
+        setStats(data.stats);
+      }
+    });
+
+    // Handle grid events
+    const unsubEvents = wsService.onEvent((event) => {
+      console.log('Event received:', event);
+      addEvent(event);
+
+      // Handle specific events
+      switch (event.type) {
+        case 'program:spawned':
+          updateProgram(event.program);
+          break;
+        case 'program:died':
+          removeProgram(event.programId);
+          break;
+        case 'program:evolved':
+          // Will be updated via state update
+          break;
+      }
+    });
+
+    // Cleanup
+    return () => {
+      unsubInitial();
+      unsubUpdates();
+      unsubEvents();
+      wsService.disconnect();
+    };
+  }, [setPrograms, updateProgram, removeProgram, addEvent, setSystemStatus, setStats]);
+
+  return (
+    <div className="w-screen h-screen bg-grid-darker overflow-hidden relative">
+      {/* Scan line effect */}
+      <div className="scan-line" />
+
+      {/* Grid background effect */}
+      <div className="absolute inset-0 grid-background opacity-20 pointer-events-none" />
+
+      {/* Title */}
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-0">
+        <h1 className="text-8xl font-bold text-tron-blue/10 text-glow tracking-wider">
+          THE GRID
+        </h1>
+      </div>
+
+      {/* 3D Visualization */}
+      <div className="absolute inset-0">
+        <GridVisualization />
+      </div>
+
+      {/* UI Overlays */}
+      <ControlPanel />
+      <StatsDisplay />
+      <ProgramDetails />
+      <EventLog />
+
+      {/* Footer */}
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-xs text-tron-cyan/50 z-10">
+        THE GRID - A Self-Evolving Digital Ecosystem
+      </div>
+    </div>
+  );
+}
+
+export default App;
