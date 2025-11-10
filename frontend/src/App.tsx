@@ -120,8 +120,8 @@ function App() {
       <ProgramDetails />
       <EventLog />
 
-      {/* Message Panel - positioned on the right side */}
-      <div className="absolute right-4 top-24 bottom-20 w-96 z-20">
+      {/* Message Panel - positioned on the right side above ProgramDetails */}
+      <div className="absolute right-4 top-24 bottom-[28rem] w-96 z-10">
         <MessagePanel
           selectedProgram={selectedProgram}
           onSendMessage={handleSendMessage}
