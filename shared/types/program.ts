@@ -73,6 +73,7 @@ export interface Program {
   successRate: number;
   resourceEfficiency: number;
   offspringCount: number;
+  lastSpawnTime: number;
 
   // Timestamps
   createdAt: number;

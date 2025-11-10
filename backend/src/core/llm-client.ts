@@ -192,6 +192,70 @@ How do they interact? Return JSON: { type: 'compete'|'cooperate'|'ignore', descr
       };
     }
   }
+
+  async generateProgramName(
+    behavior: any,
+    generation: number,
+    parentName?: string
+  ): Promise<string> {
+    // For first 2 generations, use simpler logic to save API calls
+    if (generation === 0) {
+      const traits = [];
+      if (behavior.aggression > 0.6) traits.push('Fierce');
+      else if (behavior.aggression < 0.4) traits.push('Gentle');
+
+      if (behavior.exploration > 0.6) traits.push('Explorer');
+      else if (behavior.cooperation > 0.6) traits.push('Ally');
+      else if (behavior.efficiency > 0.6) traits.push('Optimizer');
+
+      const name = traits.length > 0 ? traits.join(' ') : 'Wanderer';
+      return `${name}-Gen${generation}`;
+    }
+
+    // For later generations, use LLM for more creative names
+    const messages: LLMMessage[] = [
+      {
+        role: 'system',
+        content: `You are a creative program namer. Generate short, unique names (2-3 words max) based on personality traits. Names should be evocative and memorable.`,
+      },
+      {
+        role: 'user',
+        content: `Generate a name for a program with these traits:
+Aggression: ${(behavior.aggression * 100).toFixed(0)}%
+Cooperation: ${(behavior.cooperation * 100).toFixed(0)}%
+Exploration: ${(behavior.exploration * 100).toFixed(0)}%
+Adaptability: ${(behavior.adaptability * 100).toFixed(0)}%
+Efficiency: ${(behavior.efficiency * 100).toFixed(0)}%
+Generation: ${generation}
+${parentName ? `Parent: ${parentName}` : ''}
+
+Return ONLY the name, nothing else. Keep it short and creative.`,
+      },
+    ];
+
+    try {
+      const response = await this.chat(messages, {
+        maxTokens: 50,
+        temperature: 0.9, // High creativity
+        priority: -1, // Low priority
+      });
+
+      // Clean up the response
+      let name = response.content.trim().replace(/['"]/g, '');
+
+      // Add generation suffix
+      name = `${name}-G${generation}`;
+
+      return name;
+    } catch (error) {
+      // Fallback to trait-based name if LLM fails
+      console.log('LLM name generation failed, using fallback');
+      const trait = behavior.aggression > 0.6 ? 'Warrior' :
+                   behavior.cooperation > 0.6 ? 'Diplomat' :
+                   behavior.exploration > 0.6 ? 'Scout' : 'Wanderer';
+      return `${trait}-G${generation}`;
+    }
+  }
 }
 
 export const llmClient = new LLMClient();

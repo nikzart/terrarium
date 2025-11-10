@@ -122,9 +122,19 @@ export class Orchestrator {
       }
 
       // Spawning cycle (if programs are successful)
+      // Scale spawn chance inversely with population to prevent exponential growth
+      const populationFactor = Math.max(0.1, 5 / activePrograms.length);
+      const baseSpawnChance = 0.005; // Reduced from 0.02 (2%) to 0.005 (0.5%)
+      const scaledSpawnChance = baseSpawnChance * populationFactor;
+
       for (const program of activePrograms) {
-        if (program.energy > 70 && program.fitness > 60 && Math.random() < 0.02) {
-          this.spawnOffspring(program);
+        if (program.energy > 70 && program.fitness > 60 && Math.random() < scaledSpawnChance) {
+          try {
+            this.spawnOffspring(program);
+          } catch (error) {
+            // Silently ignore spawn errors (cooldown, max offspring, etc.)
+            // Program will try again next tick
+          }
         }
       }
 
@@ -261,10 +271,17 @@ export class Orchestrator {
 
   private spawnInitialPrograms(): void {
     const initialCount = 5;
+    const genesisNames = [
+      'Alpha Pioneer',
+      'Beta Seeker',
+      'Gamma Strategist',
+      'Delta Harmonizer',
+      'Epsilon Catalyst',
+    ];
 
     for (let i = 0; i < initialCount; i++) {
       this.spawnProgram({
-        name: `Genesis-${i + 1}`,
+        name: `${genesisNames[i]}-G0`,
       });
     }
   }

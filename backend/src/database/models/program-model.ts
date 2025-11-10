@@ -10,8 +10,8 @@ export class ProgramModel {
         id, name, generation, parent_id, code, behavior, goals,
         position, energy, age, status, memory, fitness, mutations,
         tools, success_rate, resource_efficiency, offspring_count,
-        created_at, last_active
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        last_spawn_time, created_at, last_active
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const data = program.toJSON();
@@ -34,6 +34,7 @@ export class ProgramModel {
       data.successRate,
       data.resourceEfficiency,
       data.offspringCount,
+      data.lastSpawnTime,
       data.createdAt,
       data.lastActive
     );
@@ -152,6 +153,7 @@ export class ProgramModel {
       successRate: row.success_rate,
       resourceEfficiency: row.resource_efficiency,
       offspringCount: row.offspring_count,
+      lastSpawnTime: row.last_spawn_time || 0,
       createdAt: row.created_at,
       lastActive: row.last_active,
     };

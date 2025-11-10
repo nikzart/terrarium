@@ -10,6 +10,11 @@ import type {
   ProgramStatus,
 } from '../../../shared/types/index.js';
 
+// Spawn control constants
+const SPAWN_COOLDOWN_MS = 15000; // 15 seconds between spawns
+const MAX_OFFSPRING_PER_PROGRAM = 10;
+const SPAWN_ENERGY_COST = 50; // Increased from 30
+
 export class Program {
   id: string;
   name: string;
@@ -34,6 +39,7 @@ export class Program {
   successRate: number;
   resourceEfficiency: number;
   offspringCount: number;
+  lastSpawnTime: number;
 
   createdAt: number;
   lastActive: number;
@@ -62,6 +68,7 @@ export class Program {
     this.successRate = data.successRate || 0;
     this.resourceEfficiency = data.resourceEfficiency || 0.5;
     this.offspringCount = data.offspringCount || 0;
+    this.lastSpawnTime = data.lastSpawnTime || 0;
 
     this.createdAt = data.createdAt || Date.now();
     this.lastActive = data.lastActive || Date.now();
@@ -192,8 +199,27 @@ export class Program {
   }
 
   spawn(mutationType: 'code' | 'behavior' | 'goal' = 'behavior'): Program {
+    // Check spawn cooldown
+    const now = Date.now();
+    if (now - this.lastSpawnTime < SPAWN_COOLDOWN_MS) {
+      throw new Error(`Spawn on cooldown (${Math.ceil((SPAWN_COOLDOWN_MS - (now - this.lastSpawnTime)) / 1000)}s remaining)`);
+    }
+
+    // Check max offspring limit
+    if (this.offspringCount >= MAX_OFFSPRING_PER_PROGRAM) {
+      throw new Error(`Maximum offspring limit reached (${MAX_OFFSPRING_PER_PROGRAM})`);
+    }
+
+    // Check sufficient energy
+    if (this.energy < SPAWN_ENERGY_COST) {
+      throw new Error(`Insufficient energy to spawn (need ${SPAWN_ENERGY_COST}, have ${this.energy.toFixed(1)})`);
+    }
+
+    const mutatedBehavior = this.mutateBehavior();
+    const offspringName = this.generateOffspringName(mutatedBehavior);
+
     const offspring = new Program({
-      name: `${this.name}-${this.offspringCount + 1}`,
+      name: offspringName,
       generation: this.generation + 1,
       parentId: this.id,
       position: {
@@ -201,15 +227,55 @@ export class Program {
         y: 0,
         z: this.position.z + (Math.random() - 0.5) * 10,
       },
-      behavior: this.mutateBehavior(),
+      behavior: mutatedBehavior,
       goals: this.goals.map((g) => ({ ...g, id: uuidv4(), progress: 0, achieved: false })),
       code: this.code,
     });
 
     this.offspringCount++;
-    this.energy -= 30; // Energy cost for spawning
+    this.energy -= SPAWN_ENERGY_COST;
+    this.lastSpawnTime = now;
 
     return offspring;
+  }
+
+  private generateOffspringName(behavior: BehaviorConfig): string {
+    // Generate name based on dominant traits
+    const traits: string[] = [];
+
+    // Primary trait (strongest characteristic)
+    const traitValues = [
+      { name: 'Aggressive', value: behavior.aggression },
+      { name: 'Cooperative', value: behavior.cooperation },
+      { name: 'Explorer', value: behavior.exploration },
+      { name: 'Adaptive', value: behavior.adaptability },
+      { name: 'Efficient', value: behavior.efficiency },
+    ];
+
+    // Sort by value and pick top trait
+    traitValues.sort((a, b) => b.value - a.value);
+    const primaryTrait = traitValues[0];
+
+    // Add modifier based on secondary trait
+    const secondaryTrait = traitValues[1];
+
+    if (primaryTrait.value > 0.7) {
+      // Strong primary trait
+      if (secondaryTrait.value > 0.6) {
+        // Also strong secondary
+        traits.push(secondaryTrait.name, primaryTrait.name);
+      } else {
+        traits.push('Pure', primaryTrait.name);
+      }
+    } else {
+      // Balanced traits
+      traits.push('Balanced', primaryTrait.name);
+    }
+
+    // Add generation identifier
+    const name = `${traits.join(' ')}-G${this.generation + 1}`;
+
+    return name;
   }
 
   private mutateBehavior(): BehaviorConfig {
@@ -247,6 +313,7 @@ export class Program {
       successRate: this.successRate,
       resourceEfficiency: this.resourceEfficiency,
       offspringCount: this.offspringCount,
+      lastSpawnTime: this.lastSpawnTime,
       createdAt: this.createdAt,
       lastActive: this.lastActive,
     };

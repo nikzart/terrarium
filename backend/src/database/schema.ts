@@ -41,11 +41,21 @@ function initializeSchema(database: Database.Database): void {
       success_rate REAL NOT NULL,
       resource_efficiency REAL NOT NULL,
       offspring_count INTEGER NOT NULL,
+      last_spawn_time INTEGER DEFAULT 0,
       created_at INTEGER NOT NULL,
       last_active INTEGER NOT NULL,
       FOREIGN KEY (parent_id) REFERENCES programs(id) ON DELETE SET NULL
     )
   `);
+
+  // Migration: Add last_spawn_time column if it doesn't exist
+  try {
+    database.exec(`
+      ALTER TABLE programs ADD COLUMN last_spawn_time INTEGER DEFAULT 0
+    `);
+  } catch (error) {
+    // Column already exists, ignore error
+  }
 
   // Events table (for analytics)
   database.exec(`
