@@ -54,16 +54,29 @@ function App() {
           removeProgram(event.programId);
           break;
         case 'program:evolved':
-          // Will be updated via state update
+          // Request full state to get updated program
+          wsService.requestState();
+          break;
+        case 'system:stats-update':
+          // Update stats in real-time
+          setStats(event.stats);
           break;
       }
     });
+
+    // Periodic state sync every 10 seconds
+    const syncInterval = setInterval(() => {
+      if (wsService.isConnected()) {
+        wsService.requestState();
+      }
+    }, 10000);
 
     // Cleanup
     return () => {
       unsubInitial();
       unsubUpdates();
       unsubEvents();
+      clearInterval(syncInterval);
       wsService.disconnect();
     };
   }, [setPrograms, updateProgram, removeProgram, addEvent, setSystemStatus, setStats]);

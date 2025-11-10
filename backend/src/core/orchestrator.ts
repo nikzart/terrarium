@@ -21,6 +21,7 @@ export class Orchestrator {
   private tickInterval: NodeJS.Timeout | null = null;
   private tickRate = 1000; // 1 second
   private startTime = 0;
+  private lastStatsBroadcast = 0;
   private eventEmitters: Array<(event: GridEvent) => void> = [];
 
   constructor() {
@@ -135,10 +136,10 @@ export class Orchestrator {
         this.spawnProgram();
       }
 
-      // Periodic stats broadcast
-      if (Math.random() < 0.1) {
-        // 10% chance per tick
+      // Stats broadcast every 3 seconds
+      if (Date.now() - this.lastStatsBroadcast > 3000) {
         this.broadcastStats();
+        this.lastStatsBroadcast = Date.now();
       }
 
       // Periodic save
