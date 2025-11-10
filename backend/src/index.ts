@@ -3,6 +3,7 @@ import { createServer } from 'http';
 import cors from 'cors';
 import { programsRouter } from './api/rest/programs.js';
 import { controlRouter } from './api/rest/control.js';
+import messagesRouter from './api/rest/messages.js';
 import { WebSocketHandler } from './api/websocket/handler.js';
 import { orchestrator } from './core/orchestrator.js';
 import { closeDatabase } from './database/schema.js';
@@ -24,6 +25,7 @@ app.use((req, res, next) => {
 // REST API routes
 app.use('/api/programs', programsRouter);
 app.use('/api/control', controlRouter);
+app.use('/api', messagesRouter);
 
 // Health check
 app.get('/health', (req, res) => {

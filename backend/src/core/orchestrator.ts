@@ -11,6 +11,10 @@ import type {
   ProgramDiedEvent,
   ProgramEvolvedEvent,
   SystemStatsUpdateEvent,
+  ProgramMessageSentEvent,
+  ProgramMessageReceivedEvent,
+  Message,
+  MessageType,
 } from '../../../shared/types/index.js';
 
 export type SystemStatus = 'running' | 'paused' | 'stopped';
@@ -173,6 +177,17 @@ export class Orchestrator {
       // Handle spawning action
       if (result.action === 'spawn' && result.fitnessChange > 0) {
         this.spawnOffspring(program);
+      }
+
+      // Handle message sending
+      if (result.messageToSend) {
+        this.sendMessage(
+          program.id,
+          result.messageToSend.toId,
+          result.messageToSend.type as any,
+          result.messageToSend.content,
+          result.messageToSend.priority
+        );
       }
     } catch (error) {
       console.error(`Error executing program ${program.id}:`, error);
@@ -370,6 +385,102 @@ export class Orchestrator {
     };
 
     this.emitEvent(event);
+  }
+
+  // Message routing
+  sendMessage(
+    fromId: string,
+    toId: string,
+    type: MessageType,
+    content: string,
+    priority: number = 0.5
+  ): boolean {
+    const sender = this.programs.get(fromId);
+    const receiver = this.programs.get(toId);
+
+    if (!sender || !receiver) {
+      console.error(`Cannot send message: sender or receiver not found`);
+      return false;
+    }
+
+    // Sender creates the message
+    const message = sender.sendMessage(toId, type, content, priority);
+
+    // Receiver receives the message
+    receiver.receiveMessage(message);
+
+    // Save both programs
+    ProgramModel.save(sender);
+    ProgramModel.save(receiver);
+
+    // Emit events
+    const sentEvent: ProgramMessageSentEvent = {
+      id: uuidv4(),
+      type: 'program:message-sent',
+      timestamp: Date.now(),
+      fromId,
+      toId,
+      messageType: type,
+      content: content.slice(0, 100),
+    };
+
+    const receivedEvent: ProgramMessageReceivedEvent = {
+      id: uuidv4(),
+      type: 'program:message-received',
+      timestamp: Date.now(),
+      programId: toId,
+      messageId: message.id,
+      fromId,
+      messageType: type,
+    };
+
+    this.emitEvent(sentEvent);
+    this.emitEvent(receivedEvent);
+    EventModel.save(sentEvent);
+    EventModel.save(receivedEvent);
+
+    return true;
+  }
+
+  sendUserMessage(toId: string, content: string): boolean {
+    const receiver = this.programs.get(toId);
+
+    if (!receiver) {
+      console.error(`Cannot send user message: program ${toId} not found`);
+      return false;
+    }
+
+    const message: Message = {
+      id: uuidv4(),
+      timestamp: Date.now(),
+      fromId: 'user',
+      toId,
+      type: 'user_command',
+      content,
+      priority: 0.9, // User messages are high priority
+      read: false,
+      responded: false,
+    };
+
+    receiver.receiveMessage(message);
+    ProgramModel.save(receiver);
+
+    const receivedEvent: ProgramMessageReceivedEvent = {
+      id: uuidv4(),
+      type: 'program:message-received',
+      timestamp: Date.now(),
+      programId: toId,
+      messageId: message.id,
+      fromId: 'user',
+      messageType: 'user_command',
+    };
+
+    this.emitEvent(receivedEvent);
+    EventModel.save(receivedEvent);
+
+    console.log(`User message sent to ${receiver.name}: ${content}`);
+
+    return true;
   }
 
   // Getters

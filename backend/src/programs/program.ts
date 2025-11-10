@@ -8,6 +8,9 @@ import type {
   Tool,
   BehaviorConfig,
   ProgramStatus,
+  Message,
+  MessageType,
+  Mailbox,
 } from '../../../shared/types/index.js';
 
 // Spawn control constants
@@ -35,6 +38,8 @@ export class Program {
   mutations: Mutation[];
 
   tools: Tool[];
+
+  mailbox: Mailbox;
 
   successRate: number;
   resourceEfficiency: number;
@@ -64,6 +69,12 @@ export class Program {
     this.mutations = data.mutations || [];
 
     this.tools = data.tools || this.getDefaultTools();
+
+    this.mailbox = data.mailbox || {
+      inbox: [],
+      outbox: [],
+      maxMessages: 50,
+    };
 
     this.successRate = data.successRate || 0;
     this.resourceEfficiency = data.resourceEfficiency || 0.5;
@@ -293,6 +304,91 @@ export class Program {
     };
   }
 
+  // Messaging methods
+  sendMessage(
+    toId: string,
+    type: MessageType,
+    content: string,
+    priority: number = 0.5
+  ): Message {
+    const message: Message = {
+      id: uuidv4(),
+      timestamp: Date.now(),
+      fromId: this.id,
+      toId,
+      type,
+      content,
+      priority: Math.max(0, Math.min(1, priority)),
+      read: false,
+      responded: false,
+    };
+
+    this.mailbox.outbox.push(message);
+    this.cleanupOldMessages();
+
+    // Add to memory
+    this.addMemory('message', `Sent ${type} to ${toId}: ${content.slice(0, 50)}`, priority);
+
+    return message;
+  }
+
+  receiveMessage(message: Message): void {
+    this.mailbox.inbox.push(message);
+    this.cleanupOldMessages();
+
+    // Add to memory
+    this.addMemory(
+      'message',
+      `Received ${message.type} from ${message.fromId}: ${message.content.slice(0, 50)}`,
+      message.priority
+    );
+  }
+
+  getUnreadMessages(): Message[] {
+    return this.mailbox.inbox.filter((msg) => !msg.read);
+  }
+
+  getHighPriorityMessages(): Message[] {
+    return this.mailbox.inbox.filter((msg) => !msg.read && msg.priority > 0.7);
+  }
+
+  markMessageAsRead(messageId: string): boolean {
+    const message = this.mailbox.inbox.find((msg) => msg.id === messageId);
+    if (message) {
+      message.read = true;
+      return true;
+    }
+    return false;
+  }
+
+  markMessageAsResponded(messageId: string): boolean {
+    const message = this.mailbox.inbox.find((msg) => msg.id === messageId);
+    if (message) {
+      message.responded = true;
+      return true;
+    }
+    return false;
+  }
+
+  private cleanupOldMessages(): void {
+    // Keep inbox below max limit
+    if (this.mailbox.inbox.length > this.mailbox.maxMessages) {
+      // Sort by priority and timestamp, keep most important and recent
+      this.mailbox.inbox.sort((a, b) => {
+        if (a.priority !== b.priority) {
+          return b.priority - a.priority;
+        }
+        return b.timestamp - a.timestamp;
+      });
+      this.mailbox.inbox = this.mailbox.inbox.slice(0, this.mailbox.maxMessages);
+    }
+
+    // Keep outbox below max limit (oldest first)
+    if (this.mailbox.outbox.length > this.mailbox.maxMessages) {
+      this.mailbox.outbox = this.mailbox.outbox.slice(-this.mailbox.maxMessages);
+    }
+  }
+
   toJSON(): ProgramType {
     return {
       id: this.id,
@@ -310,6 +406,7 @@ export class Program {
       fitness: this.fitness,
       mutations: this.mutations,
       tools: this.tools,
+      mailbox: this.mailbox,
       successRate: this.successRate,
       resourceEfficiency: this.resourceEfficiency,
       offspringCount: this.offspringCount,

@@ -8,6 +8,12 @@ export interface ExecutionResult {
   energyCost: number;
   fitnessChange: number;
   memoryAdded: boolean;
+  messageToSend?: {
+    toId: string;
+    type: string;
+    content: string;
+    priority: number;
+  };
 }
 
 export interface EnvironmentState {
@@ -60,6 +66,45 @@ export class SandboxManager {
   ): Promise<{ action: string; target?: any }> {
     // Determine action based on program behavior and state
     const { behavior, energy, goals } = program;
+
+    // Check for high-priority messages first
+    const highPriorityMessages = program.getHighPriorityMessages();
+    if (highPriorityMessages.length > 0) {
+      // Prioritize user commands
+      const userCommand = highPriorityMessages.find(msg => msg.fromId === 'user');
+      if (userCommand) {
+        program.markMessageAsRead(userCommand.id);
+        return { action: 'process_user_message', target: userCommand };
+      }
+
+      // Handle other high-priority messages
+      const message = highPriorityMessages[0];
+      program.markMessageAsRead(message.id);
+      return { action: 'respond_to_message', target: message };
+    }
+
+    // Check for unread messages (lower priority)
+    const unreadMessages = program.getUnreadMessages();
+    if (unreadMessages.length > 0 && Math.random() < 0.3) {
+      // 30% chance to read messages when not urgent
+      const message = unreadMessages[0];
+      program.markMessageAsRead(message.id);
+      return { action: 'respond_to_message', target: message };
+    }
+
+    // Autonomous message sending based on behavior
+    if (environment.nearbyPrograms.length > 0 && Math.random() < 0.1) {
+      // 10% chance to initiate communication
+      const target = environment.nearbyPrograms[0];
+
+      if (behavior.cooperation > 0.6 && energy > 40) {
+        return { action: 'send_alliance_request', target };
+      } else if (behavior.aggression > 0.6 && energy > 60) {
+        return { action: 'send_challenge', target };
+      } else if (behavior.exploration > 0.6) {
+        return { action: 'share_discovery', target };
+      }
+    }
 
     // Critical: Low energy
     if (energy < 20) {
@@ -197,6 +242,138 @@ export class SandboxManager {
           }
         }
         break;
+
+      case 'process_user_message':
+        energyCost = 0.5;
+        fitnessChange = 2;
+        result = `Received user command: ${decision.target.content}`;
+        program.addMemory('interaction', result, 0.9);
+        program.markMessageAsResponded(decision.target.id);
+        memoryAdded = true;
+        break;
+
+      case 'respond_to_message':
+        energyCost = 1;
+        const msg = decision.target;
+        let responseContent = '';
+        let responseType: any = 'status_report';
+        let responsePriority = 0.5;
+
+        switch (msg.type) {
+          case 'request_alliance':
+            if (program.behavior.cooperation > 0.5) {
+              responseContent = `${program.name} accepts alliance proposal`;
+              fitnessChange = 3;
+            } else {
+              responseContent = `${program.name} declines alliance`;
+              fitnessChange = 0;
+            }
+            break;
+          case 'compete_challenge':
+            responseContent = program.behavior.aggression > 0.5
+              ? `${program.name} accepts challenge!`
+              : `${program.name} avoids confrontation`;
+            fitnessChange = 1;
+            break;
+          case 'share_resource_info':
+            responseContent = `${program.name} acknowledges information`;
+            fitnessChange = 2;
+            break;
+          case 'user_command':
+            responseContent = `${program.name} acknowledges user command`;
+            responsePriority = 0.9;
+            fitnessChange = 2;
+            break;
+          default:
+            responseContent = `${program.name} received message`;
+            fitnessChange = 1;
+        }
+
+        result = `Responded to ${msg.type} from ${msg.fromId.slice(0, 8)}: ${responseContent}`;
+        program.addMemory('interaction', result, msg.priority);
+        program.markMessageAsResponded(msg.id);
+        memoryAdded = true;
+
+        return {
+          programId: program.id,
+          action: decision.action,
+          result,
+          energyCost,
+          fitnessChange,
+          memoryAdded,
+          messageToSend: msg.fromId !== 'user' ? {
+            toId: msg.fromId,
+            type: responseType,
+            content: responseContent,
+            priority: responsePriority,
+          } : undefined,
+        };
+
+      case 'send_alliance_request':
+        energyCost = 2;
+        fitnessChange = 1;
+        result = `Sent alliance request to ${decision.target.id.slice(0, 8)}`;
+        program.addMemory('interaction', result, 0.7);
+        memoryAdded = true;
+
+        return {
+          programId: program.id,
+          action: decision.action,
+          result,
+          energyCost,
+          fitnessChange,
+          memoryAdded,
+          messageToSend: {
+            toId: decision.target.id,
+            type: 'request_alliance',
+            content: `${program.name} proposes alliance for mutual benefit`,
+            priority: 0.7,
+          },
+        };
+
+      case 'send_challenge':
+        energyCost = 3;
+        fitnessChange = 0;
+        result = `Challenged ${decision.target.id.slice(0, 8)} to compete`;
+        program.addMemory('interaction', result, 0.6);
+        memoryAdded = true;
+
+        return {
+          programId: program.id,
+          action: decision.action,
+          result,
+          energyCost,
+          fitnessChange,
+          memoryAdded,
+          messageToSend: {
+            toId: decision.target.id,
+            type: 'compete_challenge',
+            content: `${program.name} challenges you to competition`,
+            priority: 0.8,
+          },
+        };
+
+      case 'share_discovery':
+        energyCost = 1.5;
+        fitnessChange = 2;
+        result = `Shared discovery with ${decision.target.id.slice(0, 8)}`;
+        program.addMemory('interaction', result, 0.5);
+        memoryAdded = true;
+
+        return {
+          programId: program.id,
+          action: decision.action,
+          result,
+          energyCost,
+          fitnessChange,
+          memoryAdded,
+          messageToSend: {
+            toId: decision.target.id,
+            type: 'share_resource_info',
+            content: `${program.name} shares information about nearby resources`,
+            priority: 0.6,
+          },
+        };
 
       case 'observe':
       default:

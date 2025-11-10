@@ -57,6 +57,15 @@ function initializeSchema(database: Database.Database): void {
     // Column already exists, ignore error
   }
 
+  // Migration: Add mailbox column if it doesn't exist
+  try {
+    database.exec(`
+      ALTER TABLE programs ADD COLUMN mailbox TEXT DEFAULT '{"inbox":[],"outbox":[],"maxMessages":50}'
+    `);
+  } catch (error) {
+    // Column already exists, ignore error
+  }
+
   // Events table (for analytics)
   database.exec(`
     CREATE TABLE IF NOT EXISTS events (

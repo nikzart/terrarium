@@ -6,6 +6,8 @@ export type EventType =
   | 'program:evolved'
   | 'program:moved'
   | 'program:interaction'
+  | 'program:message-sent'
+  | 'program:message-received'
   | 'program:goal-achieved'
   | 'program:status-changed'
   | 'system:stats-update'
@@ -54,6 +56,22 @@ export interface ProgramInteractionEvent extends BaseEvent {
   result: string;
 }
 
+export interface ProgramMessageSentEvent extends BaseEvent {
+  type: 'program:message-sent';
+  fromId: string;
+  toId: string;
+  messageType: string;
+  content: string;
+}
+
+export interface ProgramMessageReceivedEvent extends BaseEvent {
+  type: 'program:message-received';
+  programId: string;
+  messageId: string;
+  fromId: string;
+  messageType: string;
+}
+
 export interface ProgramGoalAchievedEvent extends BaseEvent {
   type: 'program:goal-achieved';
   programId: string;
@@ -92,6 +110,8 @@ export type GridEvent =
   | ProgramEvolvedEvent
   | ProgramMovedEvent
   | ProgramInteractionEvent
+  | ProgramMessageSentEvent
+  | ProgramMessageReceivedEvent
   | ProgramGoalAchievedEvent
   | ProgramStatusChangedEvent
   | SystemStatsUpdateEvent

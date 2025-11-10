@@ -9,9 +9,9 @@ export class ProgramModel {
       INSERT OR REPLACE INTO programs (
         id, name, generation, parent_id, code, behavior, goals,
         position, energy, age, status, memory, fitness, mutations,
-        tools, success_rate, resource_efficiency, offspring_count,
+        tools, mailbox, success_rate, resource_efficiency, offspring_count,
         last_spawn_time, created_at, last_active
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const data = program.toJSON();
@@ -31,6 +31,7 @@ export class ProgramModel {
       data.fitness,
       JSON.stringify(data.mutations),
       JSON.stringify(data.tools),
+      JSON.stringify(data.mailbox),
       data.successRate,
       data.resourceEfficiency,
       data.offspringCount,
@@ -150,6 +151,7 @@ export class ProgramModel {
       fitness: row.fitness,
       mutations: JSON.parse(row.mutations),
       tools: JSON.parse(row.tools),
+      mailbox: row.mailbox ? JSON.parse(row.mailbox) : { inbox: [], outbox: [], maxMessages: 50 },
       successRate: row.success_rate,
       resourceEfficiency: row.resource_efficiency,
       offspringCount: row.offspring_count,

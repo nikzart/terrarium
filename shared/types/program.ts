@@ -17,9 +17,39 @@ export interface Goal {
 export interface Memory {
   id: string;
   timestamp: number;
-  type: 'success' | 'failure' | 'discovery' | 'interaction';
+  type: 'success' | 'failure' | 'discovery' | 'interaction' | 'message';
   content: string;
   importance: number;
+}
+
+export type MessageType =
+  | 'request_alliance'
+  | 'share_resource_info'
+  | 'warn_danger'
+  | 'cooperate_proposal'
+  | 'compete_challenge'
+  | 'trade_offer'
+  | 'territory_claim'
+  | 'help_request'
+  | 'status_report'
+  | 'user_command';
+
+export interface Message {
+  id: string;
+  timestamp: number;
+  fromId: string;           // 'user' for user messages
+  toId: string;
+  type: MessageType;
+  content: string;
+  priority: number;         // 0-1, higher = more urgent
+  read: boolean;
+  responded: boolean;
+}
+
+export interface Mailbox {
+  inbox: Message[];
+  outbox: Message[];
+  maxMessages: number;      // Prevent memory overflow
 }
 
 export interface Mutation {
@@ -68,6 +98,9 @@ export interface Program {
 
   // Capabilities
   tools: Tool[];
+
+  // Communication
+  mailbox: Mailbox;
 
   // Metrics
   successRate: number;
